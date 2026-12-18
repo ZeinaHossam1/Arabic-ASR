@@ -1,4 +1,4 @@
-# Arabic ASR – Phase 2: Implementation
+# Arabic ASR
 
 We implement the two Arabic ASR approaches analysed in Phase 1 on **one shared pipeline and one shared test set**, so they can be compared fairly:
 
