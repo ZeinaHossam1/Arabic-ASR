@@ -1,0 +1,14 @@
+# torch / torchaudio: use the build Colab ships (or https://pytorch.org for local installs)
+transformers==4.46.3
+datasets>=3.0,<4.0
+accelerate>=0.34
+jiwer>=3.0
+librosa>=0.10
+soundfile>=0.12
+pandas
+pyarrow
+fsspec
+aiohttp
+requests
+sentencepiece
+gradio>=4.0
