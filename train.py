@@ -12,15 +12,28 @@
 
 Both use SpecAugment-style time/feature masking (model config) and fp16.
 Checkpoints go to --out (put it on Google Drive in Colab); rerunning the same
-command resumes from the last checkpoint.
+command resumes from the last checkpoint. When training ends only the best
+model is kept (out/best), the intermediate checkpoints are deleted to save Drive.
+
+Options for the papers' experiments:
+  --dialect-tokens   Paper 2: prefix every transcript with a dialect tag such as
+                     <Egyptian>; at test time the model predicts the tag itself
+                     ("dialect inference"), giving dialect ID for free.
+  --base PATH        start from another checkpoint, e.g. the MSA-only model
+                     (Paper 1's "MSA pre-training, then dialect fine-tuning").
+  --exclude MSA      drop dialects from training, e.g. dialect-only fine-tuning.
 
 Usage:
-    python train.py --model whisper --data data --out runs/whisper
-    python train.py --model artst   --data data --out runs/artst
+    python train.py --model whisper --out runs/whisper_pooled
+    python train.py --model artst   --out runs/artst_tokens --dialect-tokens
+    python train.py --model whisper --base runs/whisper/best --exclude MSA --out runs/whisper_msa2dia
 """
 import argparse
 import math
 import os
+
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")  # less fragmentation on the T4
+import shutil
 from dataclasses import dataclass
 
 import torch
@@ -62,15 +75,17 @@ class Collator:
     proc: object
     kind: str
     decoder_start_token_id: int
+    dialect_tokens: bool = False
 
     def __call__(self, rows):
         fe, tok = self.proc.feature_extractor, self.proc.tokenizer
         audio = [r["audio"]["array"] for r in rows]
         if self.kind == "whisper":  # 80-bin log-Mel spectrogram, padded to 30 s
             batch = fe(audio, sampling_rate=16_000, return_tensors="pt")
-        else:  # raw waveform, zero-mean/unit-variance normalised
+        else:  # raw waveform, zero-padded (ArTST's extractor does not normalise)
             batch = fe(audio, sampling_rate=16_000, padding=True, return_attention_mask=True, return_tensors="pt")
-        labels = tok([r["text"] for r in rows], padding=True, return_tensors="pt")
+        texts = [f"<{r['dialect']}> {r['text']}" if self.dialect_tokens else r["text"] for r in rows]
+        labels = tok(texts, padding=True, return_tensors="pt")
         ids = labels["input_ids"].masked_fill(labels["attention_mask"].ne(1), -100)
         if (ids[:, 0] == self.decoder_start_token_id).all():  # model re-adds it when shifting
             ids = ids[:, 1:]
@@ -96,22 +111,35 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", choices=BASE, required=True)
     ap.add_argument("--base", help="override base checkpoint")
-    ap.add_argument("--data", default="data")
+    ap.add_argument("--data", default="data_dialects")
     ap.add_argument("--out", required=True)
     ap.add_argument("--max-steps", type=int, default=2000)
-    ap.add_argument("--batch-size", type=int, default=16)
-    ap.add_argument("--grad-accum", type=int, default=1)
+    # effective batch 16 for both; ArTST runs 8 x 2 because 16 raw 15 s waveforms overflow a 15 GB T4
+    ap.add_argument("--batch-size", type=int, help="default: whisper 16, artst 8")
+    ap.add_argument("--grad-accum", type=int, help="default: whisper 1, artst 2")
     ap.add_argument("--train-fraction", type=float, default=1.0, help="Paper 1 data-size ablation (0.2 = 20%%)")
     ap.add_argument("--eval-steps", type=int, default=250)
+    ap.add_argument("--dialect-tokens", action="store_true")
+    ap.add_argument("--exclude", nargs="*", default=[], help="dialects to leave out of training")
     a = ap.parse_args()
 
     kind = a.model
     proc, model = load(kind, a.base or BASE[kind])
     ds = load_from_disk(a.data)
+    if a.exclude:
+        for k in ("train", "validation"):
+            ds[k] = ds[k].filter(lambda d: d not in a.exclude, input_columns="dialect")
+    if a.dialect_tokens:
+        tags = [f"<{d}>" for d in sorted(set(ds["train"]["dialect"]))]
+        proc.tokenizer.add_tokens(tags, special_tokens=True)
+        model.resize_token_embeddings(len(proc.tokenizer))
+        print("dialect tokens:", tags)
     if a.train_fraction < 1:
         ds["train"] = ds["train"].shuffle(seed=42).select(range(int(len(ds["train"]) * a.train_fraction)))
 
     whisper = kind == "whisper"
+    a.batch_size = a.batch_size or (16 if whisper else 8)
+    a.grad_accum = a.grad_accum or (1 if whisper else 2)
     args = Seq2SeqTrainingArguments(
         output_dir=a.out,
         per_device_train_batch_size=a.batch_size,
@@ -148,7 +176,7 @@ def main():
         args=args,
         train_dataset=ds["train"],
         eval_dataset=ds["validation"],
-        data_collator=Collator(proc, kind, model.config.decoder_start_token_id),
+        data_collator=Collator(proc, kind, model.config.decoder_start_token_id, a.dialect_tokens),
         callbacks=[EarlyStoppingCallback(early_stopping_patience=3)],
         optimizers=optimizers,
     )
@@ -157,6 +185,9 @@ def main():
     best = os.path.join(a.out, "best")
     trainer.save_model(best)
     proc.save_pretrained(best)
+    for d in os.listdir(a.out):
+        if d.startswith("checkpoint-"):
+            shutil.rmtree(os.path.join(a.out, d))
     print("saved", best)
 
 

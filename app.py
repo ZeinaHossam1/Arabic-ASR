@@ -1,4 +1,5 @@
-"""Gradio demo: upload or record Arabic speech, pick a model, see transcription + n-best.
+"""Gradio demo: upload or record Arabic speech, pick a model, see transcription, n-best
+and (for models trained with --dialect-tokens) the predicted dialect.
 
     python app.py --models runs/whisper/best runs/artst/best --share
 """
@@ -22,9 +23,10 @@ def get(name):
 
 def run(path, model, beams, n_best):
     if not path:
-        return "", []
+        return "", "", []
     hyps = get(model).file(path, beams=int(beams), n_best=int(n_best))
-    return hyps[0][0], [[i + 1, t, round(c, 3)] for i, (t, c) in enumerate(hyps)]
+    dialect = hyps[0][2] or "(this model does not predict dialect)"
+    return hyps[0][0], dialect, [[i + 1, t, round(c, 3)] for i, (t, c, _) in enumerate(hyps)]
 
 
 demo = gr.Interface(
@@ -37,6 +39,7 @@ demo = gr.Interface(
     ],
     outputs=[
         gr.Textbox(label="Transcription", rtl=True),
+        gr.Textbox(label="Predicted dialect"),
         gr.Dataframe(headers=["rank", "hypothesis", "confidence"], label="Alternative hypotheses"),
     ],
     title="Arabic ASR: Whisper fine-tuning (Paper 1) vs ArTST (Paper 2)",
