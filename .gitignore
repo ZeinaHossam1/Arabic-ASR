@@ -224,5 +224,6 @@ __marimo__/
 
 # project
 data/
+data_dialects/
 runs/
 results/

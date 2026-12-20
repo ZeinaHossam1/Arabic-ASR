@@ -180,7 +180,7 @@ def main():
     ap.add_argument("--mgb3-test", type=int, default=10**9, help="default: all 2,467")
     ap.add_argument("--val-per-source", type=int, default=300)
     ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--train-hours", type=float, help="MSA-only mode (colab.ipynb): Common Voice only")
+    ap.add_argument("--train-hours", type=float, help="MSA-only mode (msa.ipynb): Common Voice only")
     ap.add_argument("--test-clips", type=int, help="MSA-only mode: Common Voice test clips")
     a = ap.parse_args()
     s = a.seed
