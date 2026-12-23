@@ -29,13 +29,13 @@ class ASR:
         )
         if self.kind == "whisper":
             self.proc = WhisperProcessor.from_pretrained(name)
-            self.model = WhisperForConditionalGeneration.from_pretrained(name)
+            self.model = WhisperForConditionalGeneration.from_pretrained(name, low_cpu_mem_usage=True)
             self.gen = {"language": "arabic", "task": "transcribe"}
             self.chunk_s = 30
             self.tokens_per_s = 10  # Arabic BPE tokens; real speech is ~3-6/s
         else:
             self.proc = SpeechT5Processor.from_pretrained(name)
-            self.model = SpeechT5ForSpeechToText.from_pretrained(name)
+            self.model = SpeechT5ForSpeechToText.from_pretrained(name, low_cpu_mem_usage=True)
             self.gen = {}
             self.chunk_s = 15
             self.tokens_per_s = 25  # characters; real speech is ~12-15/s
