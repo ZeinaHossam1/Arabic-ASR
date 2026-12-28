@@ -11,7 +11,7 @@ from transcribe import ASR, SR
 
 MODELS = {
     "ArTST (pooled)": ("ZeinaHossam27/arabic-asr-artst-pooled", "53.29"),
-    "Whisper small (MSA → dialects)": ("ZeinaHossam27/arabic-asr-whisper-msa2dia", "55.54"),
+    "Whisper small (pooled)": ("ZeinaHossam27/arabic-asr-whisper-msa2dia", "55.98"),
 }
 MAX_SECONDS = 60
 
