@@ -58,7 +58,7 @@ if uploaded and recorded:
     st.info("Using the uploaded file. Remove it to use your recording.")
 
 with st.expander("Advanced settings"):
-    beams = st.slider("Beam size (higher is slower)", 1, 5, 3)
+    beams = st.slider("Beam size (higher is slower)", 1, 5, 5)
     n_best = st.slider("Alternatives", 1, 3, 3)
 
 if st.button("Transcribe", type="primary", disabled=audio is None, use_container_width=True):
